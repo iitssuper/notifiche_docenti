@@ -4,12 +4,10 @@
 
 import 'dart:io' show Platform;
 
-import 'package:app_settings/app_settings.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,28 +19,6 @@ const urlRegistra = 'https://sostituzionidoc.altervista.org/php/registraTokenPus
 const chiaveApp = 'CAMBIA-QUESTA-CHIAVE-CON-UNA-STRINGA-LUNGA-E-CASUALE'; // = PUSH_CHIAVE_APP in push_config.php
 const urlPiattaforma = 'https://sostituzionidoc.altervista.org/php/docenti/';
 
-// Canale Android con un suono di sistema.
-// Cambia l'ID ogni volta che cambi suono: un canale già creato non si può modificare da codice.
-// Suoni disponibili su tutti i telefoni:
-//   content://settings/system/notification_sound  (notifica predefinita)
-//   content://settings/system/alarm_alert         (sveglia)
-//   content://settings/system/ringtone            (suoneria)
-const canale = AndroidNotificationChannel(
-  'sostituzioni_v3',
-  'Sostituzioni',
-  description: 'Notifiche delle sostituzioni',
-  importance: Importance.high,
-  playSound: true,
-  sound: UriAndroidNotificationSound('content://settings/system/alarm_alert'),
-);
-
-final notifiche = FlutterLocalNotificationsPlugin();
-
-Future<void> apriLink(String? link) async {
-  final uri = Uri.parse((link == null || link.isEmpty) ? urlPiattaforma : link);
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
-
 // notifiche ricevute ad app chiusa: Android/iOS le mostrano da soli, qui non serve fare altro
 @pragma('vm:entry-point')
 Future<void> _gestoreBackground(RemoteMessage message) async {
@@ -53,20 +29,6 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(_gestoreBackground);
-
-  // notifiche locali: servono per mostrare (con suono) quelle ricevute ad app aperta
-  await notifiche.initialize(
-    const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      iOS: DarwinInitializationSettings(),
-    ),
-    // tocco su una notifica mostrata da noi con l'app aperta
-    onDidReceiveNotificationResponse: (r) => apriLink(r.payload),
-  );
-  await notifiche
-      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-      ?.createNotificationChannel(canale);
-
   runApp(const AppSostituzioni());
 }
 
@@ -108,7 +70,7 @@ class _PaginaPrincipaleState extends State<PaginaPrincipale> {
     final prefs = await SharedPreferences.getInstance();
     final fm = FirebaseMessaging.instance;
     final token = await fm.getToken();
-    debugPrint('TOKEN FCM: $token');
+    debugPrint('TOKEN FCM: $token'); // compare nella console di VS Code con "flutter run"
     setState(() {
       _emailRegistrata = prefs.getString('email');
       _token = token;
@@ -120,31 +82,37 @@ class _PaginaPrincipaleState extends State<PaginaPrincipale> {
       if (_emailRegistrata != null) _chiamaServer(_emailRegistrata!, nuovo);
     });
 
-    // notifica arrivata con l'app aperta: Android non la mostra da solo,
-    // quindi la mostriamo noi sul canale con il suono scelto
+    // notifica arrivata con l'app aperta: Android non la mostra da solo, la mostriamo noi
     FirebaseMessaging.onMessage.listen((m) {
-      notifiche.show(
-        m.messageId.hashCode,
-        m.notification?.title ?? 'Notifica',
-        m.notification?.body ?? '',
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            canale.id,
-            canale.name,
-            channelDescription: canale.description,
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          iOS: const DarwinNotificationDetails(presentSound: true),
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text(m.notification?.title ?? 'Notifica'),
+          content: Text(m.notification?.body ?? ''),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Chiudi')),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _apriLink(m.data['link']);
+              },
+              child: const Text('Apri'),
+            ),
+          ],
         ),
-        payload: m.data['link'],
       );
     });
 
     // notifica toccata con l'app in background o chiusa: si apre la pagina della piattaforma
-    FirebaseMessaging.onMessageOpenedApp.listen((m) => apriLink(m.data['link']));
+    FirebaseMessaging.onMessageOpenedApp.listen((m) => _apriLink(m.data['link']));
     final iniziale = await fm.getInitialMessage();
-    if (iniziale != null) apriLink(iniziale.data['link']);
+    if (iniziale != null) _apriLink(iniziale.data['link']);
+  }
+
+  Future<void> _apriLink(String? link) async {
+    final uri = Uri.parse((link == null || link.isEmpty) ? urlPiattaforma : link);
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   /// POST a registraTokenPush.php; restituisce il messaggio del server
@@ -246,15 +214,9 @@ class _PaginaPrincipaleState extends State<PaginaPrincipale> {
             ),
           ] else ...[
             FilledButton.icon(
-              onPressed: () => apriLink(null),
+              onPressed: () => _apriLink(null),
               icon: const Icon(Icons.open_in_browser),
               label: const Text('Apri la piattaforma'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => AppSettings.openAppSettings(type: AppSettingsType.notification),
-              icon: const Icon(Icons.music_note),
-              label: const Text('Cambia suono notifica'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
