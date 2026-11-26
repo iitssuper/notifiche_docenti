@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "482271669003",
+    "project_id": "notifichedocenti",
+    "storage_bucket": "notifichedocenti.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:482271669003:android:af85e98b576e679cb8900e",
+        "android_client_info": {
+          "package_name": "com.example.notifiche_docenti"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNWMPyrIS2Q6Cfmi4KBXYvWw9IumRbFkA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
