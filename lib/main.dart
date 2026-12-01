@@ -9,6 +9,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -59,6 +60,7 @@ class _PaginaPrincipaleState extends State<PaginaPrincipale> {
   String? _token;
   String _stato = '';
   bool _attesa = false;
+  String _versioneApp = '';
 
   @override
   void initState() {
@@ -67,6 +69,21 @@ class _PaginaPrincipaleState extends State<PaginaPrincipale> {
   }
 
   Future<void> _avvio() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _versioneApp = info.version.isNotEmpty ? 'v${info.version}' : 'v1.0.0';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _versioneApp = 'v1.0.0';
+        });
+      }
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final fm = FirebaseMessaging.instance;
     final token = await fm.getToken();
@@ -188,58 +205,78 @@ class _PaginaPrincipaleState extends State<PaginaPrincipale> {
     final attivo = _emailRegistrata != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Sostituzioni ITI Falco')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: Stack(
         children: [
-          Icon(attivo ? Icons.notifications_active : Icons.notifications_off,
-              size: 72, color: attivo ? Colors.green : Colors.grey),
-          const SizedBox(height: 12),
-          Text(
-            attivo ? 'Notifiche attive per\n$_emailRegistrata' : 'Attiva le notifiche delle sostituzioni',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 24),
-          if (!attivo) ...[
-            TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Email istituzionale', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _attesa ? null : _attiva,
-              icon: const Icon(Icons.notifications),
-              label: const Text('Attiva notifiche'),
-            ),
-          ] else ...[
-            FilledButton.icon(
-              onPressed: () => _apriLink(null),
-              icon: const Icon(Icons.open_in_browser),
-              label: const Text('Apri la piattaforma'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _attesa ? null : _disattiva,
-              icon: const Icon(Icons.notifications_off),
-              label: const Text('Disattiva su questo telefono'),
-            ),
-          ],
-          const SizedBox(height: 16),
-          if (_attesa) const Center(child: CircularProgressIndicator()),
-          if (_stato.isNotEmpty) Text(_stato, textAlign: TextAlign.center),
-          const SizedBox(height: 32),
-          // utile durante le prove: il token si puo' copiare
-          ExpansionTile(
-            title: const Text('Dati tecnici'),
+          ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
             children: [
-              SelectableText(_token ?? 'token non disponibile', style: const TextStyle(fontSize: 12)),
-              TextButton.icon(
-                onPressed: _token == null ? null : () => Clipboard.setData(ClipboardData(text: _token!)),
-                icon: const Icon(Icons.copy),
-                label: const Text('Copia token'),
+              Icon(attivo ? Icons.notifications_active : Icons.notifications_off,
+                  size: 72, color: attivo ? Colors.green : Colors.grey),
+              const SizedBox(height: 12),
+              Text(
+                attivo ? 'Notifiche attive per\n$_emailRegistrata' : 'Attiva le notifiche delle sostituzioni',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 24),
+              if (!attivo) ...[
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Email istituzionale', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _attesa ? null : _attiva,
+                  icon: const Icon(Icons.notifications),
+                  label: const Text('Attiva notifiche'),
+                ),
+              ] else ...[
+                FilledButton.icon(
+                  onPressed: () => _apriLink(null),
+                  icon: const Icon(Icons.open_in_browser),
+                  label: const Text('Apri la piattaforma'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _attesa ? null : _disattiva,
+                  icon: const Icon(Icons.notifications_off),
+                  label: const Text('Disattiva su questo telefono'),
+                ),
+              ],
+              const SizedBox(height: 16),
+              if (_attesa) const Center(child: CircularProgressIndicator()),
+              if (_stato.isNotEmpty) Text(_stato, textAlign: TextAlign.center),
+              const SizedBox(height: 32),
+              // utile durante le prove: il token si puo' copiare
+              ExpansionTile(
+                title: const Text('Dati tecnici'),
+                children: [
+                  SelectableText(_token ?? 'token non disponibile', style: const TextStyle(fontSize: 12)),
+                  TextButton.icon(
+                    onPressed: _token == null ? null : () => Clipboard.setData(ClipboardData(text: _token!)),
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copia token'),
+                  ),
+                ],
               ),
             ],
+          ),
+          Positioned(
+            right: 16,
+            bottom: 12,
+            child: IgnorePointer(
+              child: SafeArea(
+                child: Text(
+                  _versioneApp.isNotEmpty ? _versioneApp : 'v1.0.0',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
